@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id);
-let task=null,detail=null,packet=null,busy=false;
+let task=null,detail=null,packet=null,busy=false,hasProject=false;
 const roles={leader:'Руководитель',worker:'Исполнитель'};
 const states={active:'Активна',paused:'Пауза',planned:'Запланирована',started:'Запущена',waiting:'Ожидает результата',unknown:'Неопределённая',completed:'Выполнена',verified:'Проверена',cancelled:'Отменена',open:'Открыт',accepted:'Принят'};
 const transitions={planned:['started','cancelled'],started:['waiting','completed','unknown'],waiting:['completed','unknown'],unknown:['completed','cancelled'],completed:['verified','unknown']};
@@ -9,7 +9,7 @@ function link(url,label){const n=elem('a',label);const u=new URL(url);if(u.origi
 function notice(text,error=false){$('notice').textContent=text;$('notice').classList.toggle('error',error);}
 async function call(command,args=[]){const res=await fetch('/registry/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command,args})});const data=await res.json();if(!res.ok)throw Error(data.error||'Ошибка запроса');return data.result;}
 async function act(fn){if(busy)return;busy=true;document.querySelectorAll('button').forEach(n=>n.disabled=true);try{await fn();notice('Состояние синхронизировано с локальной базой.');}catch(e){notice(e.message,true);}finally{busy=false;document.querySelectorAll('button').forEach(n=>n.disabled=false);controls();}}
-function controls(){const paused=detail?.task.state==='paused';$('snapshotForm').querySelector('button').disabled=busy||paused||!packet?.chat;
+function controls(){$('taskForm').querySelector('button').disabled=busy||!hasProject;const paused=detail?.task.state==='paused';$('snapshotForm').querySelector('button').disabled=busy||paused||!packet?.chat;
  for(const id of ['chatForm','operationForm','checkpointForm','acceptForm'])$(id).querySelector('button').disabled=busy||paused;
  $('acceptForm').querySelector('button').disabled=busy||paused||!$('checkpointSelect').value;
  $('transitionForm').querySelector('button').disabled=busy||!$('transitionSelect').value;
@@ -17,7 +17,7 @@ function controls(){const paused=detail?.task.state==='paused';$('snapshotForm')
 function row(container,title,extra){const r=elem('div',undefined,'item');r.append(elem('span',title));if(extra)r.append(extra);container.append(r);}
 function options(select,items){select.replaceChildren(...items.map(([v,t])=>{const o=elem('option',t);o.value=v;return o;}));}
 function transitionOptions(){const op=detail?.operations.find(o=>o.key===$('operationSelect').value);options($('transitionSelect'),(transitions[op?.state]||[]).filter(s=>!(detail.task.state==='paused'&&op.state==='planned'&&s==='started')).map(s=>[s,states[s]]));controls();}
-async function refresh(){const data=await call('overview');$('projectView').replaceChildren();$('projectForm').hidden=!!data.project;$('taskForm').querySelector('button').disabled=!data.project;
+async function refresh(){const data=await call('overview');hasProject=!!data.project;$('projectView').replaceChildren();$('projectForm').hidden=!!data.project;$('taskForm').querySelector('button').disabled=!data.project;
  if(data.project)$('projectView').append(link(data.project.url,data.project.name));
  else $('projectView').textContent='Добавьте ссылку на созданный проект.';
  if(!data.tasks.some(t=>t.id===task))task=data.tasks[0]?.id||null;

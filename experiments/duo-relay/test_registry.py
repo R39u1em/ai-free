@@ -76,4 +76,26 @@ class RegistryTest(unittest.TestCase):
         try:self.assertEqual(b.status(self.task)["chats"][0]["role"],"leader")
         finally:b.close()
 
+    def test_long_chain_100_turns_with_rotation_and_restart(self):
+        chats={role:self.chat(role,100+i) for i,role in enumerate(("leader","worker"))}
+        versions={"leader":0,"worker":0}
+        for i in range(100):
+            role="leader" if i%2==0 else "worker"
+            if i and i%10==0:
+                chats[role]=self.chat(role,1000+i)
+                self.r.close()
+                self.r=Registry(self.path)
+            versions[role]=self.r.snapshot(self.task,role,chats[role],versions[role],
+                {"next":"step "+str(i+1),"facts":[],"hypotheses":[]},"step-"+str(i))
+        status=self.r.status(self.task)
+        self.assertEqual(len(status["snapshots"]),100)
+        self.assertEqual(sum(c["active"] for c in status["chats"]),2)
+        for role in ("leader","worker"):
+            p=self.r.resume(self.task,role)
+            self.assertEqual(p["version"],50)
+            self.assertEqual(p["other_role_version"],50)
+            self.assertEqual(p["chat"]["id"],chats[role])
+            self.assertNotIn("snapshots",p)
+            self.assertEqual(p["requirements"]["criteria"],"Regression passes")
+
 if __name__=="__main__":unittest.main()

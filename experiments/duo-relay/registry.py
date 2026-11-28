@@ -178,6 +178,10 @@ class Registry:
             self.require_task(task)
             self.db.execute("UPDATE tasks SET state=? WHERE id=?",("paused" if paused else "active",task))
             self.event(task,"task_paused" if paused else "task_resumed",{})
+    def overview(self):
+        with self.read():
+            return {"project":self.one("SELECT name,url FROM project WHERE id=1"),
+                    "tasks":self.all("SELECT id,goal,state FROM tasks ORDER BY rowid DESC")}
     def status(self,task):
         with self.read():
             return {"task":self.require_task(task),"chats":self.all("SELECT * FROM chats WHERE task_id=? ORDER BY rowid",task),
@@ -219,7 +223,7 @@ class Registry:
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db",default=str(Path.home()/".ai-free-duo"/"registry.sqlite"))
-    parser.add_argument("command",choices=["project","task","chat","snapshot","operation","transition","checkpoint","accept","pause","status","resume","backup"])
+    parser.add_argument("command",choices=["project","task","chat","snapshot","operation","transition","checkpoint","accept","pause","overview","status","resume","backup"])
     parser.add_argument("args",nargs="?",default="[]",help="JSON positional arguments; use - to read stdin")
     ns=parser.parse_args()
     args=json.loads(sys.stdin.read() if ns.args=="-" else ns.args)

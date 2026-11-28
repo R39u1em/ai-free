@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import {request} from 'node:http';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdtemp,rm} from 'node:fs/promises';
@@ -46,7 +47,12 @@ test('local dashboard supports project, task, chat rotation and durable resume',
   await call('status',[task],403,{Origin:'https://example.com'});
   const cross=await fetch(base+'/registry/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command:'overview',args:[]})});
   assert.equal(cross.status,403);
-  const hostile=await fetch(base+'/registry/api',{method:'POST',headers:{'Content-Type':'application/json',Origin:base,Host:'attacker.example'},body:JSON.stringify({command:'overview',args:[]})});
-  assert.equal(hostile.status,403);
+  // Fetch may replace the Host header. Use a raw HTTP request to exercise the actual guard.
+  const hostile=await new Promise((resolve,reject)=>{
+   const payload=JSON.stringify({command:'overview',args:[]});
+   const req=request({hostname:'127.0.0.1',port,path:'/registry/api',method:'POST',headers:{Host:'attacker.example',Origin:base,'Content-Type':'application/json','Content-Length':Buffer.byteLength(payload)}},res=>{res.resume();resolve(res.statusCode);});
+   req.on('error',reject);req.end(payload);
+  });
+  assert.equal(hostile,403);
  }finally{await stop();await rm(dir,{recursive:true,force:true});}
 });
